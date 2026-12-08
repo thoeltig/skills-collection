@@ -29,6 +29,7 @@ export interface Finding {
   readonly file: string;
   /** 0 when the tool reports no position (project-level diagnostics); rendered without `:line`. */
   readonly line: number;
+  /** 0 or absent when the tool reports no column; rendered without `:column`. */
   readonly column?: number;
   readonly code: string;
   readonly detail: string;
@@ -83,7 +84,7 @@ export function render(report: ToolReport): string {
   const ordered = [...report.findings].sort(compareFindings);
   const shown = ordered.slice(0, MAX_FINDINGS);
   const lines = shown.map((finding) => {
-    const column = finding.column === undefined ? '' : `-${finding.column}`;
+    const column = finding.column === undefined || finding.column === 0 ? '' : `:${finding.column}`;
     const location = finding.line > 0 ? `${finding.file}:${finding.line}${column}` : finding.file;
     const test = finding.test === undefined ? '' : `${finding.test}: `;
     return `  ${location}  [${finding.code}] ${test}${finding.detail}`;

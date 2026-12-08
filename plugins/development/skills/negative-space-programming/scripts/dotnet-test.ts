@@ -8,6 +8,9 @@
  * Requires `global.json` with `{"test":{"runner":"Microsoft.Testing.Platform"}}`: on the .NET 10 SDK
  * the VSTest path refuses xUnit v3 projects outright.
  *
+ * The TRX files are reconciled against the console's per-application counters `[+passed/xfailed/?skipped]`,
+ * which are not localized: a test application that wrote no report would otherwise only lower the count.
+ *
  *   node dotnet-test.ts [dotnet test args, e.g. --solution App.sln]
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -38,6 +41,27 @@ const STACK_TRACE = /<StackTrace>([\s\S]*?)<\/StackTrace>/;
 // `at X in C:\src\A.cs:line 20`; a runtime with German resources prints `bei X in …:Zeile 20`.
 const FRAME = /\sin\s(.+?):(?:line|Zeile)\s(\d+)\s*$/;
 const FAILED_OUTCOMES = new Set(['Failed', 'Error', 'Timeout', 'Aborted']);
+// `C:\src\App.Tests.dll (net10.0|x64) passed [+52/x0/?0] (1s 204ms)`; the verdict word is localized.
+// The closing summary repeats each line, so assembly and target framework are the identity.
+const APPLICATION_SUMMARY = /^\s*(.+?\.dll \([^)]*\)) .*\[\+(\d+)\/x(\d+)\/\?(\d+)\]/;
+
+export interface ConsoleTally {
+  readonly applications: number;
+  readonly tests: number;
+}
+
+/** Test applications and their tests as the console reports them; the independent count the TRX files must match. */
+export function parseConsoleTally(output: string): ConsoleTally {
+  const testsPerApplication = new Map<string, number>();
+  for (const line of output.split('\n')) {
+    const match = APPLICATION_SUMMARY.exec(line);
+    if (match === null) continue;
+    testsPerApplication.set(match[1] as string, Number(match[2]) + Number(match[3]) + Number(match[4]));
+  }
+  let tests = 0;
+  for (const count of testsPerApplication.values()) tests += count;
+  return { applications: testsPerApplication.size, tests };
+}
 
 export interface TrxParse {
   readonly executed: number;
@@ -143,6 +167,13 @@ export function readReports(resultsDirectory: string, status: number, stdout: st
     checked += parsed.value.executed;
     skipped += parsed.value.skipped;
     findings.push(...parsed.value.findings);
+  }
+
+  const tally = parseConsoleTally(stdout);
+  if (tally.applications !== files.length || tally.tests !== checked + skipped) {
+    const read = `${files.length} TRX reports with ${checked + skipped} tests`;
+    const detail = `${read}, but the console reports ${tally.applications} test applications with ${tally.tests}\n${lastLines(stdout, 20)}`;
+    return { ok: false, tool: TOOL, reason: 'TrxMismatch', detail };
   }
   return { ok: true, report: { tool: TOOL, checked, skipped, findings: distinct(findings) } };
 }

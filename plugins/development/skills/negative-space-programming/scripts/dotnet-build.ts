@@ -27,12 +27,13 @@ import { DEFAULT_TIMEOUT_MS, runTool } from './run.ts';
 const TOOL = 'dotnet-build';
 
 // path(line,col): error CS8602: message [C:\path\Project.csproj]
+// Codes are not all upper case: the xUnit analyzers report `xUnit1051`.
 // The trailing project is matched so it is stripped from the detail, but it is NOT counted: msbuild
 // names it by full .csproj path while `->` lines use the short name, so mixing the two double-counts.
-const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (?:error|warning) ([A-Z]+\d+): (.*?)(?:\s\[(?:.+?)\])?$/;
+const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (?:error|warning) ([A-Za-z]+\d+): (.*?)(?:\s\[(?:.+?)\])?$/;
 // C:\path\Project.csproj : error NU1608: message [C:\path\App.sln]   |   MSBUILD : error MSB1009: message
 // `error`/`warning` and the code stay English in localized SDKs; only the message is translated.
-const PROJECT_DIAGNOSTIC = /^(.+?) : (?:error|warning) ([A-Z]+\d+): (.*?)(?:\s\[(?:.+?)\])?$/;
+const PROJECT_DIAGNOSTIC = /^(.+?) : (?:error|warning) ([A-Za-z]+\d+): (.*?)(?:\s\[(?:.+?)\])?$/;
 const BUILT_PROJECT = /^\s*(\S+) -> \S+/;
 
 export interface BuildParse {
@@ -101,8 +102,9 @@ export function checkBuild(
   const { findings, checked } = parseBuild(`${run.stdout}\n${run.stderr}`);
 
   // A non-zero exit with nothing parseable means the invocation failed, not that the code is clean.
+  // The tail, not the head: msbuild repeats every error in its closing summary.
   if (run.status !== 0 && findings.length === 0) {
-    const detail = `exited ${run.status} with no diagnostics\n${run.stdout.slice(0, 2000)}`;
+    const detail = `exited ${run.status} with no diagnostics\n${run.stdout.slice(-2000)}`;
     return { ok: false, tool: TOOL, reason: 'NoDiagnostics', detail };
   }
 

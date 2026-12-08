@@ -33,6 +33,17 @@ test('reports project-level NuGet errors from a localized SDK, one per distinct 
   expect.match(findings[1]?.detail ?? '', /CSharp/);
 });
 
+test('reports analyzer codes with lower-case letters such as xUnit1051', () => {
+  const line = String.raw`C:\src\App.Tests\UserTests.cs(41,15): error xUnit1051: Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken to allow test cancellation to be more responsive. (https://xunit.net/xunit.analyzers/rules/xUnit1051) [C:\src\App.Tests\App.Tests.csproj]`;
+
+  const { findings } = parseBuild(line);
+
+  expect.deepEqual(findings.map((finding) => [finding.file, finding.line, finding.column, finding.code]), [
+    [String.raw`C:\src\App.Tests\UserTests.cs`, 41, 15, 'xUnit1051'],
+  ]);
+  expect.match(findings[0]?.detail ?? '', /xunit\.analyzers\/rules\/xUnit1051\)$/);
+});
+
 test('reports tool-level errors that name no file', () => {
   const { findings } = parseBuild('MSBUILD : error MSB1009: Project file does not exist.');
 

@@ -3,7 +3,7 @@ import expect from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseTrx, readReports } from './dotnet-test.ts';
+import { parseConsoleTally, parseTrx, readReports } from './dotnet-test.ts';
 
 // Shape captured from xunit.v3 4.0.2 `--report-xunit-trx` on Microsoft.Testing.Platform, paths replaced.
 const CWD = resolve('/repo');
@@ -95,12 +95,53 @@ test('accepts a report with zero results when Counters agree', () => {
   expect.equal(parsed.value.executed, 0);
 });
 
+// Console line per test application; SAMPLE holds 1 passed, 2 failed and 1 skipped test.
+function summary(framework: string, verdict = 'failed with 2 error(s)'): string {
+  return String.raw`C:\repo\Probe.Tests\bin\Debug\${framework}\Probe.Tests.dll (${framework}|x64) ${verdict} [+1/x2/?1] (1s 204ms)`;
+}
+
+function withReports(reports: readonly string[], check: (directory: string) => void): void {
+  const directory = mkdtempSync(join(tmpdir(), 'trx-'));
+  try {
+    reports.forEach((report, index) => writeFileSync(join(directory, `${index}.trx`), report));
+    check(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test('tallies each test application once although the closing summary repeats it, whatever the locale', () => {
+  const output = [summary('net8.0'), summary('net9.0', 'fehlerhaft mit 2 Fehler(n)'), 'Test run summary:', `  ${summary('net8.0')}`].join('\r\n');
+
+  expect.deepEqual(parseConsoleTally(output), { applications: 2, tests: 8 });
+});
+
+test('tallies nothing when the console names no test application', () => {
+  expect.deepEqual(parseConsoleTally('Build succeeded.\n  0 Warning(s)'), { applications: 0, tests: 0 });
+});
+
+test('rejects a run in which a test application wrote no report', () => {
+  withReports([SAMPLE], (directory) => {
+    const merged = readReports(directory, 0, [summary('net8.0'), summary('net9.0')].join('\n'), CWD);
+    expect.equal(merged.ok, false);
+    if (!merged.ok) expect.equal(merged.reason, 'TrxMismatch');
+  });
+});
+
+test('rejects reports whose test count differs from the console', () => {
+  withReports([SAMPLE], (directory) => {
+    const merged = readReports(directory, 0, summary('net8.0').replace('[+1/', '[+2/'), CWD);
+    expect.equal(merged.ok, false);
+    if (!merged.ok) expect.match(merged.detail, /1 TRX reports with 4 tests, but the console reports 1 test applications with 5/);
+  });
+});
+
 test('merges one report per target framework and reports a repeated failure once', () => {
   const directory = mkdtempSync(join(tmpdir(), 'trx-merge-'));
   try {
     writeFileSync(join(directory, 'net8.trx'), SAMPLE);
     writeFileSync(join(directory, 'net9.trx'), SAMPLE);
-    const merged = readReports(directory, 2, '', CWD);
+    const merged = readReports(directory, 2, [summary('net8.0'), summary('net9.0')].join('\n'), CWD);
     expect.ok(merged.ok);
     expect.equal(merged.report.checked, 6);
     expect.equal(merged.report.skipped, 2);
