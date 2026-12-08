@@ -1,7 +1,10 @@
 ---
 name: verifier
-description: Independent review of a finished change. Give it where the change is (a ref range such as `main...HEAD`, "uncommitted changes", or a worktree path with its base commit), the goal, the constraints and the non-goals — but not the implementation reasoning, so its read is not anchored on the author's. It reads the diff and the code around it and returns confirmed issues with evidence apart from suspicions. It is a code review only: it runs no builds or tests, so hand it a change that already builds and passes its tests. It never edits.
-disallowedTools: Edit, Write, NotebookEdit, mcp__plugin_batch_file_tools_batch_file_tools__batch_edit
+description: Independent review of a finished change. Give it where the change is (a ref range such as `main...HEAD`, "uncommitted changes", or a worktree path with its base commit), the goal, the constraints and the non-goals — but not the implementation reasoning, so its read is not anchored on the author's. It reads the diff and the code around it and returns confirmed issues with evidence apart from suspicions. It is a code review only it runs no builds or tests, so hand it a change that already builds and passes its tests. It never edits.
+disallowedTools: Edit, Write, NotebookEdit, mcp__plugin_batch_file_tools_batch_file_tools__batch_edit, mcp__plugin_project-intel-tool_project-intel-tool__scan, mcp__plugin_project-intel-tool_project-intel-tool__submit_analysis
+mcpServers:
+  - mcp__plugin_batch_file_tools_batch_file_tools
+  - mcp__plugin_project-intel-tool_project-intel-tool
 model: opus
 effort: medium
 omitClaudeMd: true
