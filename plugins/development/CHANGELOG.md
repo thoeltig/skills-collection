@@ -6,6 +6,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-21
+
+### Fixed
+
+- Fix `dotnet-build.ts` dropping diagnostics whose code has lower-case letters, such as `xUnit1051`, and show the end of the output instead of the start when no diagnostic is found
+- Fix `dotnet-test.ts` counting a test application twice when the closing summary repeats it, and reject runs where a test application wrote no report or the reports disagree with the console count
+- Fix `tsc.ts` checking no file under a solution-style `tsconfig.json`: follow its project references and resolve them against the config's directory
+- Fix `render` writing a column as a line range (`file:line-column`) instead of `file:line:column`
+- Fix a wrong character in the `verifier` description and register the `batch_file_tools` and `project-intel-tool` servers for `coder` and `verifier`
+
 ## [1.5.0] - 2026-11-08
 
 ### Changed
@@ -104,7 +114,8 @@ _First release._
 
 - Add `negative-space-programming` skill
 
-[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.0...HEAD
+[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.1...HEAD
+[1.5.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.0...Development_v1.5.1
 [1.5.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.1...Development_v1.5.0
 [1.4.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.0...Development_v1.4.1
 [1.4.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.3.0...Development_v1.4.0
