@@ -6,6 +6,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
 ### Changed
 
 - Prefer the built-in nullability and flow attributes in `csharp.md`, with a table of method shapes and the attribute each needs, and close discarded results by API shape instead of a vendor attribute
@@ -135,7 +137,8 @@ _First release._
 
 - Add `negative-space-programming` skill
 
-[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.1...HEAD
+[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v2.0.0...HEAD
+[2.0.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.1...Development_v2.0.0
 [1.5.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.0...Development_v1.5.1
 [1.5.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.1...Development_v1.5.0
 [1.4.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.0...Development_v1.4.1
