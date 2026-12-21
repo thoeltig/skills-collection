@@ -147,7 +147,7 @@ dotnet_diagnostic.CA1852.severity = error   # seal types never inherited
 dotnet_diagnostic.CA1062.severity = none    # public-arg null checks — NRT already covers it
 ```
 
-**CA2007 depends on what is built.** A library cannot know whether its caller has a `SynchronizationContext`, so every `await` gets `ConfigureAwait(false)` and CA2007 is an error. ASP.NET Core, worker services and console apps have none, so the call adds noise without effect: turn CA2007 off there, with that reason. In a UI app (WPF, WinForms, MAUI) the UI code awaits on its context on purpose, and the libraries under it keep the rule. Blocking on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) stays out in every case: it starves the thread pool, and under a context it deadlocks.
+**CA2007 depends on what is built.** A library cannot know whether its caller has a `SynchronizationContext`, so every `await` gets `ConfigureAwait(false)` and CA2007 is an error. Where an app's own code runs without one — ASP.NET Core request handling, worker services, console apps — the call adds noise without effect: turn CA2007 off there, with that reason. Where it runs under one — WPF, WinForms, MAUI, Blazor Server components — that code awaits on the context on purpose, and the libraries under it keep the rule. Blocking on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) stays out in every case: it starves the thread pool, and under a context it deadlocks.
 
 **CS8509 as an error is load-bearing.** It is what makes a closed record hierarchy fail the build when a variant is added and a `switch` is not updated — the C# half of exhaustiveness. Without it the pattern under **Closed hierarchies** below is advisory only.
 
@@ -185,7 +185,7 @@ Pin exact versions in a real project.
 
 - A shared fixture library references `xunit.v3.extensibility.core`, never `xunit.v3`: that package turns the library into a test executable, and MTP fails a run that executes zero tests (exit code 8).
 - `coverlet.collector` is a VSTest data collector and produces nothing under MTP.
-- `AnalysisMode=All` also analyses test code, and two rules collide with test conventions: `CA1707` rejects the underscores in sentence-style test names, and `CA2007` demands `ConfigureAwait(false)`, which xUnit forbids in tests (xUnit1030). Turn both off for test projects only, in the root `.editorconfig`; production code keeps them:
+- `AnalysisMode=All` also analyses test code, and two rules collide with test conventions: `CA1707` rejects the underscores in sentence-style test names, and `CA2007` demands `ConfigureAwait(false)`, which xUnit forbids in tests (xUnit1030). Turn both off for test projects only, in the root `.editorconfig`; production code keeps CA1707, and CA2007 wherever the rule above applies:
 
   ```ini
   [**.Tests/**.cs]
@@ -282,7 +282,7 @@ Verified against the .NET 10.0.400 SDK with `<Nullable>enable</Nullable>`:
 
 **A discarded result has no BCL attribute.** `CA1806` covers only a fixed list of BCL methods, never your own, so a caller that drops a returned failure gets no diagnostic. Close that by the shape of the API instead:
 
-- A `Try…` method returning `bool` with a `[NotNullWhen(true)] out` value: the value cannot be used without the narrowing the `bool` provides, so ignoring the result surfaces as `CS8602` at the first use.
+- A `Try…` method returning `bool` with a `[NotNullWhen(true)] out` value of a reference type: the value stays maybe-null until the `bool` narrows it, so ignoring the result surfaces as a nullable warning (`CS8602`, `CS8604`, …) at the first use. A value-type `out` gets no such help — return a nullable value instead (`int?`), whose `.Value` warns with `CS8629` until it is checked.
 - A parse returning a closed hierarchy: the caller consumes it with an exhaustive `switch`, and CS8509 holds every variant.
 - Where neither fits, `IDE0058` (expression value is never used) at error severity under `EnforceCodeStyleInBuild` makes every discarded value a build diagnostic. Confirm it fires (`setup.md` §5) and measure its noise on fluent and builder APIs before promoting it.
 

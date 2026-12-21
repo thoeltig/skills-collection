@@ -92,7 +92,7 @@ The installed skill folder usually carries a version in its path. Where a stable
 | `coverage.ts` | verified, tested | Cobertura XML → uncovered regions, never a percentage |
 | `crap.ts` | verified, tested | Cobertura XML → methods scoring above 30 |
 
-Build, lint and test runners need no script here: their output is either compact through the tool's own reporter options or shortened by the agent harness. These scripts compute what no tool reports — uncovered regions and CRAP scores — and without them each run would need that code written again.
+Build, lint and test runners get no script here. Where their output does not already fit §1 — through the tool's own reporter options or a harness that compacts it — for example in a plain CI log, write a filter to the rules below; §1 stays binding either way. These scripts compute what no tool reports — uncovered regions and CRAP scores — and without them each run would need that code written again.
 
 `coverage.ts` and `crap.ts` were run against `Microsoft.Testing.Extensions.CodeCoverage` output.
 
@@ -271,7 +271,7 @@ Order matters — each step is cheaper than the next and its failures are easier
 
 §5 is not in this table. It is run by hand at setup and after a toolchain change, because its cases pass by failing.
 
-Every gating step reports in the §1 shape — through the tool's own reporter, the harness, or a filter from §3 — so a failing pipeline produces a handful of located findings rather than several thousand lines of tool output.
+Every gating step reports in the §1 shape — through the tool's own reporter, a harness, or a filter written to the §3 rules — so a failing pipeline produces a handful of located findings rather than several thousand lines of tool output.
 
 **Run each step even when an earlier one failed**, then report all of them together. Stopping at the first failure turns one push into five, each revealing the next problem. This is the same rule as *where a run processes many independent records, nothing is dropped silently* — applied to the pipeline itself.
 

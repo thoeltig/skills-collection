@@ -17,7 +17,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Add guidance for changes across two systems without a shared transaction: outbox, commit order, idempotent compensation and a reconciliation sweep
 - Add classification rows for values read back from a store
-- Add where a named domain exception may be caught, which dependencies count as platform and stay unwrapped, and bounded retries of named transient failures
+- Add where a named domain exception may be caught, which dependencies count as platform and stay unwrapped, and bounded retries of named transient failures on idempotent operations
 
 ### Removed
 
@@ -25,6 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - **Breaking:** remove the `dotnet-build`, `dotnet-test`, `node-test`, `tsc`, `eslint` and `inspectcode` filters and `run.ts`; the coverage and CRAP filters remain
 - **Breaking:** remove the `explorer` agent; it moved to the `project-intel-tool` plugin
 - Remove `jetbrains-annotations.md` and all JetBrains annotation guidance from `negative-space-programming`
+- Remove `jb inspectcode` from the CI steps and the ReSharper command line tools from the container image in `setup.md`
 
 ## [1.5.1] - 2026-12-21
 

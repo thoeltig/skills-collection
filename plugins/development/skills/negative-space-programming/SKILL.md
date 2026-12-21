@@ -80,7 +80,7 @@ The rules above produce findings; these decide whether a finding is real. Each c
 This is the decision that everything else depends on, and it is the one most often gotten wrong.
 
 - **Bug** — impossible if the code is correct. Assert it. Throws a named invariant exception.
-- **Operating condition** — possible in a correct program, because it originates outside the program. Return it as a typed value, or throw a named domain exception the caller is documented to handle.
+- **Operating condition** — possible in a correct program, because it originates outside the program. Return it as a typed value, or throw a named domain exception that the entry point above is documented to handle (see **The middle** below).
 
 Classify by **where the value came from**, never by how alarming it sounds.
 
@@ -156,13 +156,13 @@ Three zones, three different rules. Getting the zone right decides where `try` i
 |---|---|---|
 | **Above** | UI, entry point, request loop, consumers of our library | catch here, exactly once, and branch by category |
 | **Middle** | our own domain, services, pure logic | no `try`/`catch` of our own code; assertions throw and travel |
-| **Below** | framework, third-party, native, OS, filesystem, network | one owning wrapper per dependency; `try` allowed only inside it |
+| **Below** | framework, third-party, native, OS, filesystem, network | one owning wrapper per dependency, or one helper per failure kind for the platform (see **Wrapper sizing**); `try` allowed only inside those |
 
 ### Below us — code we do not own
 
 It throws whatever it likes, undocumented, and changes across versions. `try`/`catch` is allowed **only here**.
 
-Do not scatter `try` across every call site. **Give each dependency one owning wrapper** — a module or class that is the only thing in the codebase importing that library. Everything outside it works on domain types and branches on a returned state, and never sees a `try`.
+Do not scatter `try` across every call site. **Give each dependency one owning wrapper** — a module or class that is the only thing in the codebase importing that library. The platform the program is built on is the one exception, stated under **Wrapper sizing**. Everything outside it works on domain types and branches on a returned state, and never sees a `try`.
 
 This buys five things:
 
@@ -201,7 +201,7 @@ The caller then does one of two things with that state, and which one depends on
 
 - **Wrap the use case, not the library.** `readRateFile(path)` — not a `FileSystemWrapper` exposing `ReadAllText` / `WriteAllText` / `Exists` / `Delete`. A 1:1 passthrough of a large API is pure overhead, and it leaks the library's shape back into every caller anyway. Multi-step third-party sequences belong *inside* one use-case method, which is the main thing a wrapper is for.
 - **One owner per dependency.** If the third-party type appears anywhere outside its wrapper, the refactoring-scope benefit is already gone. Enforce it with a lint rule or an architecture test, not by review.
-- **The platform is not wrapped.** The host framework the program is built on, and a data-access library that already is the abstraction over its store (an ORM), would only be re-implemented by a wrapper, not bounded by it. They still stay out of the domain part, and each of their failure kinds that callers act on — a concurrency conflict, a unique-key violation — is converted into a named state in one helper, not at every call site.
+- **The platform is not wrapped.** The host framework the program is built on, and a data-access library that already is the abstraction over its store (an ORM), would only be re-implemented by a wrapper, not bounded by it. They still stay out of the domain part, and each of their failure kinds that callers act on — a concurrency conflict, a unique-key violation — is converted into a named state in one helper per failure kind, not at every call site.
 
 **Pair the two assertion sites.** Assert a record is well-formed before writing it out, and assert it again after reading it back. The two checks are on independent paths, so a fault in the serializer, the transport, or the storage cannot pass both.
 
@@ -354,7 +354,8 @@ When one operation must change two systems that cannot share a transaction — a
 
 - **Prefer one transaction plus delivery.** If the second change can be driven from a record written in the same transaction as the first (an outbox row, delivered afterwards and idempotently), the problem reduces to the replay above.
 - **Otherwise commit first where the leftover is harmless or detectable**, and last where the change becomes visible to users.
-- **Compensate every failure after the first commit**, including a refusal returned as a value, not only an exception. The compensation is idempotent and undoes only what this operation provably created, identified by the value the first commit returned. When the failure is an invariant violation, compensate that one effect and rethrow it unchanged.
+- **Compensate every operating failure after the first commit**, including a refusal returned as a value, not only a named domain exception — for the exception, the compensation sits in the entry point that catches it. The compensation is idempotent and undoes only what this operation provably created, identified by the value the first commit returned.
+- **Never compensate an invariant violation.** It is not caught below the failsafe, and cleanup in a state just proven wrong is the cleanup this section forbids. The leftover it causes is what the sweep below is for.
 - **Reconcile on a schedule.** Compensation runs in the failing process and can fail itself; a periodic, bounded sweep that finds and removes leftovers is the recovery path that always runs, the role replay plays for a single store.
 
 ## Limits: state the bound before you find it
@@ -385,7 +386,7 @@ That is the shape of a function in **the middle**. A wrapper method follows the 
 - **A boolean parameter that switches behaviour becomes two functions or a closed union.** `export(report, true)` hides at the call site which behaviour runs, and every flag doubles the paths one function must hold. Name each behaviour instead.
 - State invariants positively. `if (index < count)` is easier to get right than `if (index >= count)` with the negation carried in the reader's head.
 - Prefer non-throwing APIs where the library offers both, and pass options explicitly at the call site rather than inheriting a default that may change.
-- Fail once, loudly. No retry around a bug, no defensive re-check that quietly repairs an impossible state. Retry only a named transient failure, with a fixed attempt count and delay, and surface the last failure when the attempts run out.
+- Fail once, loudly. No retry around a bug, no defensive re-check that quietly repairs an impossible state. Retry only a named transient failure, only for an operation that is idempotent or carries an idempotency key — a write that timed out may already have happened — with a fixed attempt count and delay, and surface the last failure when the attempts run out.
 
 ## Determinism
 
@@ -488,8 +489,9 @@ The style has a cost and there are places it does not pay.
 - Any assertion without a test that trips it?
 - Any state mutated before the last check that governs it?
 - Any shared mutable state with more than one writer, or a replayed step that is not idempotent?
-- Any change across two systems without an idempotent compensation and a reconciliation sweep?
-- Any `catch` of a named domain exception below the entry point, or of its base type?
+- Any change across two systems that neither runs through one transaction plus delivery nor has an idempotent compensation and a reconciliation sweep?
+- Any `catch` of a named domain exception below the entry point, or by its base type anywhere but the top-level failsafe?
+- Any retry of an operation that is not idempotent?
 - Any assertion loosened or guarded around instead of fixing the code that tripped it?
 - Does each message carry the offending value and read correctly alone in a log line?
 
