@@ -89,6 +89,8 @@ Classify by **where the value came from**, never by how alarming it sounds.
 | Argument passed by another function in this codebase | assert |
 | Value this function just computed | assert (postcondition) |
 | Injected dependency or module state this function reads | assert what it touches |
+| Value read back from a store only this program writes, under constraints the store enforces | assert — the write path was the boundary |
+| Value read from a store that another program, a migration or a person can also write | validate → typed failure |
 | CLI args, environment, configuration | validate → typed failure |
 | User input, request payload, message from a queue | validate → typed failure |
 | File contents, foreign data, anything deserialized | validate → typed failure |
@@ -199,6 +201,7 @@ The caller then does one of two things with that state, and which one depends on
 
 - **Wrap the use case, not the library.** `readRateFile(path)` — not a `FileSystemWrapper` exposing `ReadAllText` / `WriteAllText` / `Exists` / `Delete`. A 1:1 passthrough of a large API is pure overhead, and it leaks the library's shape back into every caller anyway. Multi-step third-party sequences belong *inside* one use-case method, which is the main thing a wrapper is for.
 - **One owner per dependency.** If the third-party type appears anywhere outside its wrapper, the refactoring-scope benefit is already gone. Enforce it with a lint rule or an architecture test, not by review.
+- **The platform is not wrapped.** The host framework the program is built on, and a data-access library that already is the abstraction over its store (an ORM), would only be re-implemented by a wrapper, not bounded by it. They still stay out of the domain part, and each of their failure kinds that callers act on — a concurrency conflict, a unique-key violation — is converted into a named state in one helper, not at every call site.
 
 **Pair the two assertion sites.** Assert a record is well-formed before writing it out, and assert it again after reading it back. The two checks are on independent paths, so a fault in the serializer, the transport, or the storage cannot pass both.
 
@@ -206,7 +209,7 @@ The caller then does one of two things with that state, and which one depends on
 
 - No `try`/`catch` around our own code, ever. Nothing to catch: our code either works or asserts.
 - No `catch` of the invariant exception type. It travels through the middle untouched.
-- Failures that are operating conditions are returned as values or thrown as named domain exceptions the signature or documentation names.
+- Failures that are operating conditions are returned as values or thrown as named domain exceptions the signature or documentation names. Prefer the value: a thrown domain exception needs a `catch`, and that `catch` sits **above** the middle — in the entry point, job or handler that decides what the condition means — and names exactly that type, never a base type. A middle function that must catch it to carry on should have been handed a value instead.
 - Never convert a failure into a success without a named recovery. Returning `[]`, `0`, `null`, or a default because a call below failed hides a bug behind a plausible-looking answer.
 
 ### Above us — where policy lives
@@ -345,6 +348,15 @@ Where a sequence of commits cannot be collapsed into one, put the durable record
 
 Replay is only correct if every step is **idempotent**: running it twice, or again after a crash halfway through, ends in the same state as running it once. Test exactly that — run the step, run it again, and compare the state byte for byte; then interrupt it midway, rerun, and compare again.
 
+### Two systems, no shared transaction
+
+When one operation must change two systems that cannot share a transaction — a database and an identity provider, a store and a message broker — no commit order avoids a leftover if the process dies between the two commits. Decide which leftover is tolerable, then make it recoverable:
+
+- **Prefer one transaction plus delivery.** If the second change can be driven from a record written in the same transaction as the first (an outbox row, delivered afterwards and idempotently), the problem reduces to the replay above.
+- **Otherwise commit first where the leftover is harmless or detectable**, and last where the change becomes visible to users.
+- **Compensate every failure after the first commit**, including a refusal returned as a value, not only an exception. The compensation is idempotent and undoes only what this operation provably created, identified by the value the first commit returned. When the failure is an invariant violation, compensate that one effect and rethrow it unchanged.
+- **Reconcile on a schedule.** Compensation runs in the failing process and can fail itself; a periodic, bounded sweep that finds and removes leftovers is the recovery path that always runs, the role replay plays for a single store.
+
 ## Limits: state the bound before you find it
 
 Everything grows until something stops it. Choose what stops it, deliberately, in advance.
@@ -373,7 +385,7 @@ That is the shape of a function in **the middle**. A wrapper method follows the 
 - **A boolean parameter that switches behaviour becomes two functions or a closed union.** `export(report, true)` hides at the call site which behaviour runs, and every flag doubles the paths one function must hold. Name each behaviour instead.
 - State invariants positively. `if (index < count)` is easier to get right than `if (index >= count)` with the negation carried in the reader's head.
 - Prefer non-throwing APIs where the library offers both, and pass options explicitly at the call site rather than inheriting a default that may change.
-- Fail once, loudly. No retry around a bug, no defensive re-check that quietly repairs an impossible state.
+- Fail once, loudly. No retry around a bug, no defensive re-check that quietly repairs an impossible state. Retry only a named transient failure, with a fixed attempt count and delay, and surface the last failure when the attempts run out.
 
 ## Determinism
 
@@ -476,6 +488,8 @@ The style has a cost and there are places it does not pay.
 - Any assertion without a test that trips it?
 - Any state mutated before the last check that governs it?
 - Any shared mutable state with more than one writer, or a replayed step that is not idempotent?
+- Any change across two systems without an idempotent compensation and a reconciliation sweep?
+- Any `catch` of a named domain exception below the entry point, or of its base type?
 - Any assertion loosened or guarded around instead of fixing the code that tripped it?
 - Does each message carry the offending value and read correctly alone in a log line?
 

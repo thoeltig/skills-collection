@@ -129,7 +129,7 @@ public static class Invariant
 
 **`<Nullable>enable</Nullable>` is the switch that turns the whole compile layer on.** Without it every attribute in the next section is inert decoration.
 
-`AnalysisMode=All` turns on every CA rule including the off-by-default ones, and `TreatWarningsAsErrors` makes them binding. Expect a large first-run backlog; triage it once in `.editorconfig` with a written reason per suppression, never by lowering `AnalysisLevel`.
+`AnalysisMode=All` turns on every CA rule including the off-by-default ones, and `TreatWarningsAsErrors` makes them binding. Expect a large first-run backlog; triage it once, with a written reason per suppression, never by lowering `AnalysisLevel`. A rule that applies nowhere in the codebase goes off in `.editorconfig`. A rule that conflicts with one deliberate design is suppressed on that one type or member with `[SuppressMessage(…, Justification = "…")]`, so it keeps guarding everything else.
 
 **Do not set `WarningsAsErrors` to a bare number.** That property takes warning *codes* (`CS8602;CA2007`). A value like `9999` silences nothing and enables nothing — it is a confusion with `WarningLevel`, which is the numeric one.
 
@@ -142,10 +142,12 @@ dotnet_diagnostic.CS8602.severity = error   # dereference of a possibly null ref
 dotnet_diagnostic.CS8618.severity = error   # non-nullable field uninitialised leaving the ctor
 dotnet_diagnostic.CS8625.severity = error   # cannot convert null literal to non-nullable
 dotnet_diagnostic.CS8509.severity = error   # switch expression does not handle all values
-dotnet_diagnostic.CA2007.severity = error   # ConfigureAwait on every await in library code
+dotnet_diagnostic.CA2007.severity = error   # ConfigureAwait on every await — libraries only, see below
 dotnet_diagnostic.CA1852.severity = error   # seal types never inherited
 dotnet_diagnostic.CA1062.severity = none    # public-arg null checks — NRT already covers it
 ```
+
+**CA2007 depends on what is built.** A library cannot know whether its caller has a `SynchronizationContext`, so every `await` gets `ConfigureAwait(false)` and CA2007 is an error. ASP.NET Core, worker services and console apps have none, so the call adds noise without effect: turn CA2007 off there, with that reason. In a UI app (WPF, WinForms, MAUI) the UI code awaits on its context on purpose, and the libraries under it keep the rule. Blocking on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) stays out in every case: it starves the thread pool, and under a context it deadlocks.
 
 **CS8509 as an error is load-bearing.** It is what makes a closed record hierarchy fail the build when a variant is added and a `switch` is not updated — the C# half of exhaustiveness. Without it the pattern under **Closed hierarchies** below is advisory only.
 
