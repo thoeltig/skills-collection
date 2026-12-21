@@ -30,7 +30,7 @@ demand:
 | `example.md` | the fragments need assembling — one small feature end to end in both languages, with its tests |
 | `setup.md` | configuring a project — the output contract, CI, container, coverage, CRAP, optional mutation testing, output filtering, and the checklist that confirms each layer is actually live before you rely on it. Language-agnostic: compiler and lint config live in the language files |
 | `jetbrains-annotations.md` | reaching for a JetBrains attribute — the full 75-entry reference. Never write one from memory |
-| `scripts/*.ts` | ready-to-run output filters for each tool. See `setup.md` §3 |
+| `scripts/*.ts` | coverage and CRAP filters over Cobertura reports. See `setup.md` §3 and §4 |
 
 ## Three layers, cheapest first
 
@@ -482,4 +482,4 @@ The style has a cost and there are places it does not pay.
 
 ## Where to go next
 
-The routing table is under **Files in this skill** near the top of this file. In short: `csharp.md` or `typescript.md` for language mechanics, `example.md` when the fragments need assembling, `setup.md` to configure a project, `jetbrains-annotations.md` before writing any JetBrains attribute, and `scripts/` for the ready-to-run output filters.
+The routing table is under **Files in this skill** near the top of this file. In short: `csharp.md` or `typescript.md` for language mechanics, `example.md` when the fragments need assembling, `setup.md` to configure a project, `jetbrains-annotations.md` before writing any JetBrains attribute, and `scripts/` for the coverage and CRAP filters.
