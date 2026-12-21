@@ -240,8 +240,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="${PATH}:/root/.dotnet/tools"
-RUN dotnet tool install --global JetBrains.ReSharper.GlobalTools \
- && dotnet tool install --global dotnet-stryker
+RUN dotnet tool install --global dotnet-stryker
 
 WORKDIR /workspace
 ```
@@ -252,7 +251,7 @@ Mount the source rather than copying it, so edits apply without a rebuild:
 docker run -it -v "$(pwd)":/workspace toolchain /bin/bash
 ```
 
-The ReSharper command line tools are free and run on Linux, which is why they are worth adding here. `dotnet-stryker` is installed for the same reason and is the optional §4 instrument: with it in the image a scheduled pipeline can produce a mutation report without any developer machine carrying the tool. Nothing else in this document needs a paid licence: coverage comes from `Microsoft.Testing.Extensions.CodeCoverage` (free, closed-source) and c8, and every filter in §3 reads formats those free tools already emit.
+`dotnet-stryker` is the optional §4 instrument: with it in the image a scheduled pipeline can produce a mutation report without any developer machine carrying the tool. Nothing else in this document needs a paid licence: coverage comes from `Microsoft.Testing.Extensions.CodeCoverage` (free, closed-source) and c8, and every filter in §3 reads formats those free tools already emit.
 
 ---
 
@@ -264,7 +263,7 @@ Order matters — each step is cheaper than the next and its failures are easier
 |---|---|---|
 | 1 | format check | yes |
 | 2 | `tsc --noEmit` / `dotnet build` with warnings as errors | yes |
-| 3 | `eslint` (typed) / `jb inspectcode` | yes |
+| 3 | `eslint` (typed); the C# analyzers already ran in step 2 | yes |
 | 4 | tests, with the compact reporter | yes |
 | 5 | coverage — uncovered regions listed | yes |
 | 6 | CRAP — methods over threshold listed | **no**, advisory |
@@ -276,4 +275,4 @@ Every gating step reports in the §1 shape — through the tool's own reporter, 
 
 **Run each step even when an earlier one failed**, then report all of them together. Stopping at the first failure turns one push into five, each revealing the next problem. This is the same rule as *where a run processes many independent records, nothing is dropped silently* — applied to the pipeline itself.
 
-`jb inspectcode` takes minutes on a large solution. If that is too slow for every push, move step 3's ReSharper half to pre-merge or nightly and keep the compiler and ESLint halves on every push. Say so explicitly in the pipeline; a check people believe is running on every push, but is not, is the same silent-green failure as §5.
+A step too slow for every push moves to pre-merge or nightly, and the pipeline says so explicitly; a check people believe is running on every push, but is not, is the same silent-green failure as §5.

@@ -55,34 +55,6 @@ Three attributes are each doing real work:
 
 Splitting `Fail` out of `Require` keeps the success path free of string interpolation. `Require` inlines to a compare and a branch that the CPU predicts correctly forever; the allocation and formatting live in a cold method that runs once.
 
-#### Annotate the helper for both engines
-
-Roslyn and ReSharper read *different attributes for the same fact*. A helper carrying only the BCL pair narrows in the build but not in the IDE, so Rider keeps reporting possible-null on the line after every `Require` call even though `dotnet build` is clean. Carry both:
-
-```csharp
-[AssertionMethod]
-[MethodImpl(MethodImplOptions.AggressiveInlining)]
-public static void Require(
-    [DoesNotReturnIf(false)]                               // Roslyn: narrows in the build
-    [AssertionCondition(AssertionConditionType.IS_TRUE)]   // ReSharper: narrows in the IDE
-    bool condition,
-    string message,
-    [CallerArgumentExpression(nameof(condition))] string? expression = null)
-{
-    if (!condition) Fail(message, expression);
-}
-
-[DoesNotReturn]      // Roslyn
-[TerminatesProgram]  // ReSharper
-private static void Fail(string message, string? expression) =>
-    throw new InvariantViolationException($"{message} [{expression}]");
-```
-
-- `[AssertionMethod]` declares that the method halts control flow when its condition fails;
-- `[AssertionCondition]` names *which* parameter is that condition, and its argument is mandatory.
-
-The BCL pair is what actually fails the build — the JetBrains pair only removes IDE noise.
-
 ### Named helpers
 
 ```csharp
@@ -181,12 +153,11 @@ dotnet_diagnostic.CA1062.severity = none    # public-arg null checks — NRT alr
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="JetBrains.Annotations" Version="*" />
   <PackageReference Include="NetArchTest.Rules" Version="*" />   <!-- wrapper-ownership tests -->
 </ItemGroup>
 ```
 
-Pin exact versions in a real project. `JetBrains.Annotations` is a runtime dependency; see the section on what it does and does not enforce below.
+Pin exact versions in a real project.
 
 ### Test projects (xUnit v3)
 
@@ -265,6 +236,20 @@ This is the complete nullability set.
 
 All eleven are inert unless `<Nullable>enable</Nullable>` is set.
 
+**Reach for them on these shapes.** Every one moves a runtime check or a caller-side `!` into the compiler:
+
+| Shape | Attribute |
+|---|---|
+| `bool Try…(…, out T? value)` | `[NotNullWhen(true)]` on the `out`; `[MaybeNullWhen(false)]` when `T` is an unconstrained generic |
+| guard or assert helper | `[DoesNotReturnIf(false)]` on the condition; `[NotNull]` on a nullable argument it rejects |
+| throw helper | `[DoesNotReturn]` |
+| a conversion that is null only for null input | `[return: NotNullIfNotNull(nameof(input))]` |
+| `Init()` / `Load()` that sets fields outside the constructor | `[MemberNotNull(nameof(Field))]` |
+| `IsLoaded` / `HasValue`-style property guarding a field | `[MemberNotNullWhen(true, nameof(Field))]` |
+| setter that normalises `null` away | `[AllowNull]` |
+
+A `!` in calling code is the usual sign that the callee is missing one of these. Annotate the callee once instead of suppressing at every call site.
+
 **Other BCL attributes worth reaching for**
 
 | Attribute | Purpose |
@@ -288,61 +273,16 @@ Verified against the .NET 10.0.400 SDK with `<Nullable>enable</Nullable>`:
 | Same dereference after `Invariant.Require(s is not null, …)` | **no diagnostic** — `[DoesNotReturnIf(false)]` narrows through our own wrapper |
 | `return v` after `Invariant.Require(d.TryGetValue(k, out var v), …)` | **no diagnostic** — narrowing composes with `TryGetValue`'s `[MaybeNullWhen(false)]` |
 | `CallerArgumentExpression` at runtime | captured the source text: `one must exceed two [1 > 2]` |
-| JetBrains `[Pure]` and `[MustUseReturnValue]` results discarded, `[NotNull]` given `null` | **complete silence — zero diagnostics** |
 
 **This table is also C#'s half of the §5 checklist** (`setup.md`, contract item 10): each row is a case to paste into a scratch file once, confirming it produces exactly that diagnostic. A setup where row 1 stops firing has gone dark in the compile layer without anything turning red.
 
-**So: BCL attributes are build diagnostics. JetBrains attributes are not.** Roslyn consumes the former directly, so they emit `CS86xx` and fail the build under `TreatWarningsAsErrors`. JetBrains annotations are consumed by a *separate* engine — ReSharper/Rider inspections, or `jb inspectcode` in CI — and are inert metadata to `csc`. Anything relying on them is invisible to a build-output reader unless `jb inspectcode` is run and its report supplied.
+**So the BCL attributes are the compile layer for nullability and control flow.** Roslyn consumes them directly, so they emit `CS86xx` and fail the build under `TreatWarningsAsErrors` — visible to every reader of build output, human or agent. Annotation packages read only by an IDE's own inspection engine are inert metadata to `csc`: they enforce nothing in the build, tie the codebase to one vendor's tooling, and are not part of this style. A constraint goes into a BCL attribute, a runtime assertion, or a test.
 
-**This is why the BCL set is the default and JetBrains is the supplement, never the reverse.** Put a
-constraint in JetBrains annotations only when the BCL genuinely cannot express it.
+**A discarded result has no BCL attribute.** `CA1806` covers only a fixed list of BCL methods, never your own, so a caller that drops a returned failure gets no diagnostic. Close that by the shape of the API instead:
 
-### JetBrains annotations — reference only, unless the CLI is present
-
-**Status: mentioned, not relied upon.** Without `jb inspectcode` wired into the build, a JetBrains annotation has exactly the enforcement power of a comment — read by humans running ReSharper or Rider, and by nothing else. Write one to *document* a contract; never treat one as the thing that holds it. Anything that must actually be enforced belongs in the BCL set above, in a runtime assertion, or in a test.
-
-`JetBrains.Annotations` ships as an **assembly** (`lib/netstandard2.0/JetBrains.Annotations.dll`), not as source, so referencing it adds a real runtime dependency. It expresses constraints Roslyn has no concept of.
-
-The package defines **75 attributes**; roughly 32 are ASP.NET, Razor, routing or XAML specific and irrelevant here. These are the ones that carry negative-space meaning:
-
-| Attribute | Declares | Use |
-|---|---|---|
-| `[AssertionMethod]` + `[AssertionCondition(IS_TRUE)]` | this method halts when the condition fails | the assert helper itself |
-| `[TerminatesProgram]` | unconditionally terminates control flow | the `Fail` / panic path |
-| `[ContractAnnotation("value:null => halt")]` | input-to-outcome contract | guards where a null argument ends the operation |
-| `[NonNegativeValue]` | integral value never below zero | counts, sizes, indexes — a later `== -1` is then flagged as always false |
-| `[ValueRange(1, 1000)]` | integral value within inclusive intervals; multiple non-intersecting ranges allowed | bounds, batch sizes |
-| `[Pure]` | discarding the result is meaningless | pure leaf functions |
-| `[MustUseReturnValue("…")]` | the caller must consume the result | **the failure-returning parse or lookup** |
-| `[NotNull]` / `[CanBeNull]` | nullability contract | projects without `<Nullable>enable</Nullable>` |
-| `[ItemNotNull]` / `[ItemCanBeNull]` | element nullability of `IEnumerable`, `Task<T>`, `Lazy<T>` | collections whose *elements* carry the constraint |
-| `[MustDisposeResource]` / `[HandlesResourceDisposal]` | ownership of a disposable | a wrapper handing out a session or handle |
-| `[InstantHandle]` | the delegate argument is not captured | callbacks a leaf invokes and forgets |
-| `[RequireStaticDelegate]` | the delegate must not capture | hot paths where a closure allocation is a defect |
-| `[NoEnumeration]` | the `IEnumerable` argument is not enumerated | guard helpers taking a sequence, without tripping multiple-enumeration |
-| `[CollectionAccess(CollectionAccessType.Read)]` | whether the method reads or mutates | only meaningful if **every** method on the type is marked |
-
-`[MustUseReturnValue]` is the highest-value one because it has **no BCL equivalent**: `CA1806` covers only a fixed list of known BCL methods, never your own. "The caller forgot to branch on the returned failure" is the single most common way a failure gets silently discarded, and this is the only attribute that catches it — at the cost of being invisible to the build.
-
-**Two name collisions that silently change meaning:**
-
-| Simple name | `System.Diagnostics.*` | `JetBrains.Annotations` |
-|---|---|---|
-| `NotNull` | **postcondition**: non-null *after this returns* | **precondition**: caller must not pass null |
-| `Pure` | `System.Diagnostics.Contracts.PureAttribute` — legacy Code Contracts, effectively inert | drives the discarded-result inspection |
-
-The two `NotNull`s point in near-opposite directions and are selected by a `using`. **Fully qualify both** — `[JetBrains.Annotations.Pure]`, `[JetBrains.Annotations.NotNull]` — or alias them at the top of the file. Never rely on which `using` won.
-
-**Never write a JetBrains annotation from memory.** The package exposes 75; the table above lists the 14 that carry negative-space meaning. The parameter shapes of the rarer ones — `[ContractAnnotation]`'s string DSL especially — are easy to get subtly wrong in a way that compiles cleanly and means nothing, and because a wrong one produces no diagnostic anywhere, the mistake is undetectable without reading the definition.
-
-**`jetbrains-annotations.md`, next to this file, is the full reference** — JetBrains' own documentation of the annotations, all with descriptions and examples. Read the entry before writing the attribute. It travels with the skill so the lookup works in any project.
-
-If you need to verify something about the annotations which is not in the documentation, you can read `<nuget-cache>/jetbrains.annotations/<version>/lib/netstandard2.0/JetBrains.Annotations.xml`, which is always on disk wherever the package is referenced.
-
-#### Making them visible
-
-- **For a build or an agent:** `dotnet tool install -g JetBrains.ReSharper.GlobalTools`, then `jb inspectcode Solution.sln -f=Text -o=inspect.txt`. Installing the ReSharper IDE extension or Rider does **not** put this on `PATH` — the CLI is a separate package.
-- **For consumers of a library:** with the NuGet reference the attribute types are already public, so a consumer who also references the package gets the inspections. The `<DefineConstants>JETBRAINS_ANNOTATIONS</DefineConstants>` switch belongs to the *copy-the-source* variant of the annotations, where it controls whether the attribute types are emitted public rather than `internal`; with the package reference it gates nothing. Either way the benefit reaches only consumers running ReSharper, Rider, or `jb inspectcode`.
+- A `Try…` method returning `bool` with a `[NotNullWhen(true)] out` value: the value cannot be used without the narrowing the `bool` provides, so ignoring the result surfaces as `CS8602` at the first use.
+- A parse returning a closed hierarchy: the caller consumes it with an exhaustive `switch`, and CS8509 holds every variant.
+- Where neither fits, `IDE0058` (expression value is never used) at error severity under `EnforceCodeStyleInBuild` makes every discarded value a build diagnostic. Confirm it fires (`setup.md` §5) and measure its noise on fluent and builder APIs before promoting it.
 
 ### Custom analyzers for project rules
 
