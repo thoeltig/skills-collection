@@ -6,6 +6,26 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- Prefer the built-in nullability and flow attributes in `csharp.md`, with a table of method shapes and the attribute each needs, and close discarded results by API shape instead of a vendor attribute
+- Make CA2007 an error for libraries only; apps without a `SynchronizationContext` turn it off
+- Scope analyzer suppressions: `.editorconfig` only for a rule that applies nowhere, otherwise `[SuppressMessage]` with a justification on the one type
+- Describe the output contract independently of a specific filter, and recommend copying `scripts/` into the project where a stable path matters
+
+### Added
+
+- Add guidance for changes across two systems without a shared transaction: outbox, commit order, idempotent compensation and a reconciliation sweep
+- Add classification rows for values read back from a store
+- Add where a named domain exception may be caught, which dependencies count as platform and stay unwrapped, and bounded retries of named transient failures
+
+### Removed
+
+- **Breaking:** remove the build check hook and its `.claude/build-check.json` configuration; `coder` runs the build and tests itself
+- **Breaking:** remove the `dotnet-build`, `dotnet-test`, `node-test`, `tsc`, `eslint` and `inspectcode` filters and `run.ts`; the coverage and CRAP filters remain
+- **Breaking:** remove the `explorer` agent; it moved to the `project-intel-tool` plugin
+- Remove `jetbrains-annotations.md` and all JetBrains annotation guidance from `negative-space-programming`
+
 ## [1.5.1] - 2026-12-21
 
 ### Fixed
