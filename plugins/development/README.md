@@ -18,15 +18,14 @@ See [`skills/negative-space-programming/SKILL.md`](./skills/negative-space-progr
 
 ## Agents
 
-Three agents for delegating work from a main session. Each brief must carry everything the agent needs: it does not see the main conversation.
+Two agents for delegating work from a main session. Each brief must carry everything the agent needs: it does not see the main conversation.
 
 | Agent | Model | Does |
 |---|---|---|
 | `coder` | sonnet by default; haiku or opus per call | Implements a change from a brief (goal, area, constraints, out of scope), stops and asks when the brief is ambiguous, reports changes, verification, assumptions and what was not done |
-| `explorer` | haiku | Read-only search; answers with verbatim excerpts and `path:start-end` ranges, plus what it searched |
 | `verifier` | opus | Reviews a finished change from a ref range, uncommitted changes or a worktree, given the goal, constraints and non-goals; separates confirmed issues with evidence from suspicions; code review only, runs no builds or tests; never edits |
 
-The `coder` description tells the main session which model fits a brief. The `explorer` also uses the `batch_read` and project-intel `query` tools when those plugins are installed.
+The `coder` description tells the main session which model fits a brief.
 
 ## Build check hook
 
