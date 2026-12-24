@@ -14,12 +14,12 @@ The same toolchain in three places. Pick by what the machine already has; the co
 
 ## 1. The output contract
 
-**Read this before any tool config.** Every tool in this document is wrapped so its output obeys one shape. This is not cosmetic: a reader given `point 1 ok / point 2 ok / point 3 fail` has to find point 3. A reader given only point 3 is already working.
+**Read this before any tool config.** Every tool in this document reports in one shape — through its own reporter options, the agent harness, or a filter. This is not cosmetic: a reader given `point 1 ok / point 2 ok / point 3 fail` has to find point 3. A reader given only point 3 is already working.
 
 > **One tally line. Then failures only. Each failure carries its location and the single
 > distinguishing detail. Success produces no body at all.**
 
-The reference implementation is a `node:test` reporter — the shape every other filter copies:
+For a test run it looks like this:
 
 ```
 ✓ 412 passed  ~ 3 skipped  ✖ 2 failed
@@ -40,7 +40,7 @@ Four properties, all load-bearing:
 3. **Each failure resolves to `file:line-column`** in the *source*, not the build output. For TypeScript that requires `--enable-source-maps`; without it every location points at `dist/`.
 4. **The source line is echoed**, then either what came back (`returned:`) or what was thrown (`error:`) — never both, never a full stack.
 
-Every filter in §3 implements this. A tool whose raw output does not fit it gets a filter, not an exception.
+The scripts in §3 implement it for coverage and CRAP. A tool whose raw output does not fit it gets a reporter option or a filter, not an exception.
 
 ---
 
@@ -72,11 +72,13 @@ split exists: language count must not be a structural property of the skill.
 
 TypeScript, not shell: cross-platform, type-checked, and runnable by Node without a build step.
 
-`scripts/` in this skill folder ships them. Run them in place from the project root — they check the project in the working directory, wherever the scripts live:
+`scripts/` in this skill folder ships them. Run them from the project root — they check the project in the working directory, wherever the scripts live:
 
 ```
 node <skill-dir>/scripts/<filter>.ts <args>
 ```
+
+The installed skill folder usually carries a version in its path. Where a stable command matters — project docs, CI, a container that cannot see the plugin folder — copy `scripts/` into the project and mark the copy as vendored, never edited in place.
 
 - **Node ≥ 22.18** runs `.ts` directly by stripping the types. That only works for erasable syntax: no `enum`, no `namespace`, no constructor parameter properties. Relative imports carry the `.ts` extension. Keep both when editing a script.
 - **`scripts/package.json` (`"type": "module"`) is required.** Without it a parent `package.json` with `"type": "commonjs"` makes every script fail with `SyntaxError: Cannot use import statement outside a module`.
@@ -86,40 +88,13 @@ node <skill-dir>/scripts/<filter>.ts <args>
 | File | Status | Input → output |
 |---|---|---|
 | `contract.ts` | verified | `Finding` / `ToolReport`, `render`, `exitCode`, `collapseRanges`, `isEntryPoint`, and the filters' own `assert` — the scripts are standalone and do not import the project's |
-| `run.ts` | verified | the external boundary — one child process per call → named state |
-| `tsc.ts` | verified end to end | `tsc --noEmit --listFiles` → errors with `file:line-col` |
 | `cobertura.ts` | verified, tested | the shared reader: report files or directories → classes and methods merged across all reports |
 | `coverage.ts` | verified, tested | Cobertura XML → uncovered regions, never a percentage |
 | `crap.ts` | verified, tested | Cobertura XML → methods scoring above 30 |
-| `dotnet-build.ts` | verified, tested | msbuild log → located CS/CA/IDE diagnostics and project-level `NU*`/`MSB*` diagnostics, de-duplicated |
-| `dotnet-test.ts` | verified end to end, tested | `dotnet test <args> --report-xunit-trx` (xUnit v3 on Microsoft.Testing.Platform) → TRX → failed tests at their innermost project frame, one finding per test across target frameworks |
-| `node-test.ts` | verified end to end, tested | `node --test <args>` with `node-test-reporter.ts` → failed tests at their innermost project frame; suites that failed only through their children are not counted twice |
-| `eslint.ts` | parser verified | `eslint --format=json` → findings with rule id |
-| `inspectcode.ts` | **parser only, unverified** | `jb inspectcode` SARIF → issues at warning and above |
 
-Adding a language adds a row here and a filter in `scripts/`. That is a catalogue entry, not a change to how the pipeline is shaped.
+Build, lint and test runners get no script here. Where their output does not already fit §1 — through the tool's own reporter options or a harness that compacts it — for example in a plain CI log, write a filter to the rules below; §1 stays binding either way. These scripts compute what no tool reports — uncovered regions and CRAP scores — and without them each run would need that code written again.
 
-`inspectcode.ts` follows JetBrains' documented SARIF contract and is exercised against a synthetic sample, but has never seen real `jb` output — confirm the shape on first run in the container. The rest were run against real tool output or against captured samples of it. `coverage.ts` and `crap.ts` were run against `Microsoft.Testing.Extensions.CodeCoverage` output.
-
-`dotnet-build.ts` reads both diagnostic shapes msbuild writes: located (`path(line,col): error CODE: …`) and project-level without a position (`Project.csproj : error NU1608: …`, `MSBUILD : error MSB1009: …`). The latter render as the file alone, without `:line`. Only a non-zero exit with neither shape in the output falls through to *exited N with no diagnostics* (exit 2). Localized SDKs translate the message but not `error`/`warning` or the code, so parsing does not depend on the SDK language.
-
-### InspectCode specifics
-
-Four things that are easy to get wrong, all from JetBrains' own documentation:
-
-- **SARIF is the default output, not XML.** It has been since 2024.1, and the XML format is documented as heading for deprecation. Omit `--format` entirely and read the `.json`; do not target `-f=xml` in new work.
-- **Severity is an override, not a property of the issue.** A result carries its own level *only when it differs from its rule's* — which happens when some projects in the solution set `TreatWarningsAsErrors` and others do not. Read the rule table first and join by id, or every unoverridden issue silently gets the wrong severity. The same rule governs the XML `Severity` attribute.
-- **It restores and builds the solution by default.** That is a real cost in a pipeline that has already built, so pass `--no-build` there; passing `--build` explicitly silences the warning when you do want it. The exception: solutions with source generators need InspectCode's own build to analyse correctly.
-- **Paths are relative to the solution file**, while `tsc` reports relative to the working directory. In a mixed pipeline that is two different anchors in one report. Either pass `--absolute-paths` (`-a`) and normalise, or state the anchor in the step name.
-
-The default minimum severity is SUGGESTION and above; `-e=WARNING` raises it, which is what these scripts use. `--verbosity=ERROR` keeps the tool's own chatter out of the output.
-
-### Two platform constraints the scripts work around
-
-Both were found by running them, and both silently break a naive implementation:
-
-- **Never invoke an npm tool through `npx` or `node_modules/.bin`.** On Windows those are `.cmd` shims, and Node refuses to spawn `.cmd` without a shell (the CVE-2024-27980 mitigation, surfacing as `EINVAL`) while `shell: true` is deprecated for argument passing (DEP0190) precisely because it concatenates rather than escapes. Both doors are shut. `run.ts` resolves the package's real entry script and runs it under `process.execPath` instead — no shell, no shim, identical on every platform.
-- **Package resolution anchors to `process.cwd()`, not to the script.** The filters check the project you are in, which may not be where the scripts are installed.
+`coverage.ts` and `crap.ts` were run against `Microsoft.Testing.Extensions.CodeCoverage` output.
 
 **Cobertura is why one parser serves both languages:** `Microsoft.Testing.Extensions.CodeCoverage` (C#) and c8/istanbul (`--reporter=cobertura`) both emit it. Note the asymmetry — the C# emitter writes a `complexity` attribute per method and istanbul does not, so CRAP on TypeScript needs complexity from the ESLint `complexity` rule instead. `crap.ts` detects the missing data and exits 2 rather than reporting a meaningless all-clear.
 
@@ -265,8 +240,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="${PATH}:/root/.dotnet/tools"
-RUN dotnet tool install --global JetBrains.ReSharper.GlobalTools \
- && dotnet tool install --global dotnet-stryker
+RUN dotnet tool install --global dotnet-stryker
 
 WORKDIR /workspace
 ```
@@ -277,7 +251,7 @@ Mount the source rather than copying it, so edits apply without a rebuild:
 docker run -it -v "$(pwd)":/workspace toolchain /bin/bash
 ```
 
-The ReSharper command line tools are free and run on Linux, which is why they are worth adding here. `dotnet-stryker` is installed for the same reason and is the optional §4 instrument: with it in the image a scheduled pipeline can produce a mutation report without any developer machine carrying the tool. Nothing else in this document needs a paid licence: coverage comes from `Microsoft.Testing.Extensions.CodeCoverage` (free, closed-source) and c8, and every filter in §3 reads formats those free tools already emit.
+`dotnet-stryker` is the optional §4 instrument: with it in the image a scheduled pipeline can produce a mutation report without any developer machine carrying the tool. Nothing else in this document needs a paid licence: coverage comes from `Microsoft.Testing.Extensions.CodeCoverage` (free, closed-source) and c8, and every filter in §3 reads formats those free tools already emit.
 
 ---
 
@@ -289,7 +263,7 @@ Order matters — each step is cheaper than the next and its failures are easier
 |---|---|---|
 | 1 | format check | yes |
 | 2 | `tsc --noEmit` / `dotnet build` with warnings as errors | yes |
-| 3 | `eslint` (typed) / `jb inspectcode` | yes |
+| 3 | `eslint` (typed); the C# analyzers already ran in step 2 | yes |
 | 4 | tests, with the compact reporter | yes |
 | 5 | coverage — uncovered regions listed | yes |
 | 6 | CRAP — methods over threshold listed | **no**, advisory |
@@ -297,8 +271,8 @@ Order matters — each step is cheaper than the next and its failures are easier
 
 §5 is not in this table. It is run by hand at setup and after a toolchain change, because its cases pass by failing.
 
-Every gating step runs through its filter from §3, so a failing pipeline produces a handful of located findings rather than several thousand lines of tool output.
+Every gating step reports in the §1 shape — through the tool's own reporter, a harness, or a filter written to the §3 rules — so a failing pipeline produces a handful of located findings rather than several thousand lines of tool output.
 
 **Run each step even when an earlier one failed**, then report all of them together. Stopping at the first failure turns one push into five, each revealing the next problem. This is the same rule as *where a run processes many independent records, nothing is dropped silently* — applied to the pipeline itself.
 
-`jb inspectcode` takes minutes on a large solution. If that is too slow for every push, move step 3's ReSharper half to pre-merge or nightly and keep the compiler and ESLint halves on every push. Say so explicitly in the pipeline; a check people believe is running on every push, but is not, is the same silent-green failure as §5.
+A step too slow for every push moves to pre-merge or nightly, and the pipeline says so explicitly; a check people believe is running on every push, but is not, is the same silent-green failure as §5.
