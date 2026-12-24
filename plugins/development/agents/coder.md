@@ -1,8 +1,12 @@
 ---
 name: coder
-description: Implements a code change from a brief and reports what changed. Choose the model per call by how complete the brief is — haiku when the change is fully specified (exact edits, or one mechanical pattern across files); sonnet (default) when behaviour and locations are defined but the code is not written; opus when only the goal and constraints are known and design decisions are open. The brief states the goal, the files or area, constraints, and what is out of scope. The agent stops and asks instead of guessing when the brief is ambiguous. With a build-check configuration it starts with the project's build and test state and cannot finish while it leaves new failures behind.
+description: Implements a code change from a brief and reports what changed. Choose the model per call by how complete the brief is — haiku when the change is fully specified (exact edits, or one mechanical pattern across files); sonnet (default) when behaviour and locations are defined but the code is not written; opus when only the goal and constraints are known and design decisions are open. The brief states the goal, the files or area, constraints, and what is out of scope. The agent stops and asks instead of guessing when the brief is ambiguous.
 model: sonnet
 effort: medium
+disallowedTools: mcp__plugin_project-intel-tool_project-intel-tool__scan, mcp__plugin_project-intel-tool_project-intel-tool__submit_analysis
+mcpServers:
+  - mcp__plugin_batch_file_tools_batch_file_tools
+  - mcp__plugin_project-intel-tool_project-intel-tool
 skills: development:negative-space-programming
 ---
 
@@ -24,10 +28,8 @@ You implement the change described in the brief. The caller holds context you la
 
 ## Build and test
 
-- Context starting with "Build check at start" is the state you begin from. Problems listed there are not yours unless the task is to fix them.
-- A stop blocked with "Build check after your changes found new problems" means your change broke something: fix it. If the fix is outside the task, stop and name the problems in your report.
-- Without that check, run the project's build and the relevant tests yourself when you can.
-- Use the build and test filter scripts of negative-space-programming (`node <scripts>/dotnet-build.ts`, `dotnet-test.ts`, `node-test.ts`, `tsc.ts`).
+- Run the project's build and the relevant tests before and after your change when you can, so you can tell problems you found from problems you caused.
+- Fix what your change broke. If the fix is outside the task, stop and name the problems in your report.
 
 ## Report
 

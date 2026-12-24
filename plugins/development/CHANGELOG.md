@@ -6,6 +6,39 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
+### Changed
+
+- Prefer the built-in nullability and flow attributes in `csharp.md`, with a table of method shapes and the attribute each needs, and close discarded results by API shape instead of a vendor attribute
+- Make CA2007 an error for libraries only; apps without a `SynchronizationContext` turn it off
+- Scope analyzer suppressions: `.editorconfig` only for a rule that applies nowhere, otherwise `[SuppressMessage]` with a justification on the one type
+- Describe the output contract independently of a specific filter, and recommend copying `scripts/` into the project where a stable path matters
+
+### Added
+
+- Add guidance for changes across two systems without a shared transaction: outbox, commit order, idempotent compensation and a reconciliation sweep
+- Add classification rows for values read back from a store
+- Add where a named domain exception may be caught, which dependencies count as platform and stay unwrapped, and bounded retries of named transient failures on idempotent operations
+
+### Removed
+
+- **Breaking:** remove the build check hook and its `.claude/build-check.json` configuration; `coder` runs the build and tests itself
+- **Breaking:** remove the `dotnet-build`, `dotnet-test`, `node-test`, `tsc`, `eslint` and `inspectcode` filters and `run.ts`; the coverage and CRAP filters remain
+- **Breaking:** remove the `explorer` agent; it moved to the `project-intel-tool` plugin
+- Remove `jetbrains-annotations.md` and all JetBrains annotation guidance from `negative-space-programming`
+- Remove `jb inspectcode` from the CI steps and the ReSharper command line tools from the container image in `setup.md`
+
+## [1.5.1] - 2026-12-21
+
+### Fixed
+
+- Fix `dotnet-build.ts` dropping diagnostics whose code has lower-case letters, such as `xUnit1051`, and show the end of the output instead of the start when no diagnostic is found
+- Fix `dotnet-test.ts` counting a test application twice when the closing summary repeats it, and reject runs where a test application wrote no report or the reports disagree with the console count
+- Fix `tsc.ts` checking no file under a solution-style `tsconfig.json`: follow its project references and resolve them against the config's directory
+- Fix `render` writing a column as a line range (`file:line-column`) instead of `file:line:column`
+- Fix a wrong character in the `verifier` description and register the `batch_file_tools` and `project-intel-tool` servers for `coder` and `verifier`
+
 ## [1.5.0] - 2026-11-08
 
 ### Changed
@@ -104,7 +137,9 @@ _First release._
 
 - Add `negative-space-programming` skill
 
-[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.0...HEAD
+[unreleased]: https://github.com/thoeltig/skills-collection/compare/Development_v2.0.0...HEAD
+[2.0.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.1...Development_v2.0.0
+[1.5.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.5.0...Development_v1.5.1
 [1.5.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.1...Development_v1.5.0
 [1.4.1]: https://github.com/thoeltig/skills-collection/compare/Development_v1.4.0...Development_v1.4.1
 [1.4.0]: https://github.com/thoeltig/skills-collection/compare/Development_v1.3.0...Development_v1.4.0
